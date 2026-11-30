@@ -8,10 +8,10 @@ O sistema permite que professores publiquem questões com critérios privados de
 
 ## O que o sistema faz
 
-- **Professor:** cria e publica avaliações, importa uma prova completa por PDF/imagem, revisa as questões e os gabaritos extraídos e consulta respostas dos estudantes.
+- **Professor:** cria avaliações publicadas, importa uma prova completa por PDF/imagem, revisa as questões e os gabaritos extraídos e consulta respostas dos estudantes.
 - **Estudante:** escolhe uma avaliação, envia uma foto por questão ou a prova inteira, revisa as transcrições, envia respostas individualmente ou em lote e recebe feedback.
 - **OCR:** usa Qwen3-VL para manuscrito e análise de documentos; oferece Tesseract para transcrever texto impresso em imagens individuais. O aluno pode recortar uma região antes da leitura.
-- **Correção:** compara a resposta com os critérios cadastrados pelo professor e devolve classificação, tópico, explicação e recomendações.
+- **Correção:** compara a resposta com os critérios cadastrados pelo professor e devolve classificação, tópico, explicação e recomendações. A API valida o formato da saída, impede a devolução de trechos longos do critério e rejeita comandos explícitos que tentem manipular a correção.
 - **Histórico e adaptação:** guarda as tentativas, mostra feedback por questão e calcula o perfil usando todas as respostas registradas. O plano foca nos tópicos com erros observados e fica em cache na API enquanto o histórico não muda.
 - **Acessibilidade:** oferece tema claro/escuro, contraste reforçado, redução de movimento, layout adaptável e o widget VLibras.
 
@@ -21,9 +21,9 @@ O gabarito de uma avaliação publicada permanece no servidor: a rota de consult
 
 O repositório contém um conjunto sintético/de referência de 30 respostas para avaliar a classificação e o tópico identificados pelo modelo. As imagens, provas e saídas locais de OCR em `data/ocr/` são arquivos de teste e ficam fora do Git; o conjunto pequeno em `data/questions.py` permanece versionado para permitir reproduzir a avaliação. A avaliação registra também latência e matriz de confusão. Para OCR, há um avaliador de CER/WER e separação de questões que usa transcrições de referência revisadas por uma pessoa.
 
-O autor já executou 30 chamadas do avaliador de correção e informou 100% de acerto tanto na classificação de corretude quanto na identificação do tópico. Esse resultado exploratório vale para os 30 casos de referência e não comprova generalização para respostas reais em escala; veja as limitações e o protocolo de repetição em [validação](docs/VALIDACAO.md). Métricas de OCR ainda dependem de transcrições de referência revisadas. Consulte também [a arquitetura](docs/ARQUITETURA.md) e [o roteiro da banca](docs/ROTEIRO_BANCA.md).
+Na última execução registrada do avaliador com `qwen3:4b`, os 30 casos foram concluídos sem falhas, com 100% de acerto tanto na classificação de corretude quanto na identificação do tópico. A mediana de latência foi 4,06 s e o p95 foi 6,60 s. Esse resultado exploratório vale somente para os 30 casos de referência e não comprova generalização para respostas reais em escala; veja as limitações e o protocolo de repetição em [validação](docs/VALIDACAO.md). Métricas de OCR ainda dependem de transcrições de referência revisadas. Consulte também [a arquitetura](docs/ARQUITETURA.md) e [o roteiro da banca](docs/ROTEIRO_BANCA.md).
 
-Execute o avaliador de correção com python -m app.main; use --limit 2 para uma verificação rápida ou --output /tmp/avaliacao-llm.json para salvar o relatório.
+Execute o avaliador de correção com `python -m app.main`; use `--limit 2` para uma verificação rápida ou `--output /tmp/avaliacao-llm.json` para salvar o relatório. Os relatórios locais devem ficar fora do Git.
 
 ## Como o fluxo funciona
 
@@ -108,7 +108,7 @@ Edite os valores no `.env`: configure a conexão do PostgreSQL e gere a chave JW
 
 O endereço da API usado pelo navegador fica centralizado em `frontend/js/config.js`. Para uma implantação, altere `DEFAULT_API_BASE_URL` para o endereço HTTPS da API.
 
-A API aplica limites locais por IP a login e cadastro e por IP/conta a OCR e envio de respostas, rejeita corpos HTTP acima de 8 MB (JSON) ou 27 MB (uploads), limita reenvios rápidos por questão e mantém no máximo uma chamada simultânea ao Ollama por processo. Esses limites em memória são adequados para o protótipo local, mas reiniciam junto com a API e não são compartilhados entre vários processos. A política CSP do frontend também precisa ser ajustada se a API for publicada em outro endereço. Antes de expor o sistema à internet, configure limites de corpo e rate limiting distribuído no proxy/API gateway, e migre os tokens do `localStorage` para uma sessão protegida com proteção CSRF.
+A API aplica limites locais por IP a login e cadastro e por IP/conta a OCR, envio de respostas e geração de plano de estudos. Ela rejeita corpos HTTP acima de 8 MB (JSON) ou 27 MB (uploads), limita reenvios rápidos por questão e mantém no máximo uma chamada simultânea ao Ollama por processo. Esses limites em memória são adequados para o protótipo local, mas reiniciam junto com a API e não são compartilhados entre vários processos. A política CSP do frontend também precisa ser ajustada se a API for publicada em outro endereço. Antes de expor o sistema à internet, configure limites de corpo e rate limiting distribuído no proxy/API gateway, e migre os tokens do `localStorage` para uma sessão protegida com proteção CSRF.
 
 Para uma base nova, crie o banco e execute `database/schema.sql` com uma conta que possa criar as tabelas. Para uma base existente que já contém usuários, provas e análises, execute `database/migrations/001_assessment_workflow.sql` como proprietária do schema `public`, informando o nome da conta de execução da API:
 
@@ -138,14 +138,26 @@ python3 -m http.server 5500
 
 Abra <http://127.0.0.1:5500>. A API já permite essa origem local para desenvolvimento.
 
-Para executar os testes determinísticos e os mesmos checks do GitHub Actions, rode `python -m unittest discover -s tests -v`. Eles usam a biblioteca padrão e não iniciam PostgreSQL nem Ollama.
+Para executar os testes determinísticos e os mesmos checks do GitHub Actions, rode:
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q app tests
+```
+
+Os testes não iniciam PostgreSQL nem Ollama, mas exigem as dependências instaladas em `requirements.txt`. O workflow em `.github/workflows/quality.yml` executa essas verificações a cada push e pull request.
 
 ## Primeiro acesso e papéis
 
 1. Cadastre uma conta pela tela de registro. Contas novas começam como `STUDENT`.
-2. A conta administradora deve ser provisionada no banco conforme o procedimento do projeto, se ainda não existir.
+2. Para a primeira conta administradora, atualize manualmente uma conta já criada no PostgreSQL com uma conta proprietária do banco:
+
+   ```sql
+   UPDATE users SET role = 'ADMIN' WHERE email = 'seu-email@exemplo.com';
+   ```
+
 3. Entre como administrador, abra **Usuários** e altere a conta desejada para `TEACHER`.
-4. O professor cadastra e publica a avaliação. O aluno entra com a própria conta para responder.
+4. O professor cadastra a avaliação. Ao salvar, ela já fica publicada para estudantes; o aluno entra com a própria conta para responder.
 
 O professor não precisa cadastrar a resposta do aluno. Ele informa a solução esperada ou critérios de correção; o estudante envia a própria resposta.
 
@@ -171,6 +183,16 @@ O professor não precisa cadastrar a resposta do aluno. Ele informa a solução 
 | `POST /profile/study-plan` | Gera ou reutiliza o plano para o histórico atual, quando o estudante solicita na tela |
 
 As rotas protegidas exigem o token recebido no login. Professor cria avaliações e consulta as respostas; aluno responde avaliações publicadas; administrador gerencia contas e vê indicadores agregados. O administrador não publica nem corrige avaliações. A API não aceita o gabarito enviado pelo aluno no corpo da submissão.
+
+## Segurança e limites do protótipo
+
+- Senhas usam hash Argon2; tokens JWT têm validade de uma hora e a chave JWT precisa ter ao menos 32 bytes.
+- O gabarito permanece privado nas rotas do estudante. A correção busca o critério diretamente no banco e não aceita que o aluno o envie na solicitação.
+- O frontend escapa conteúdo de usuários antes de inseri-lo na página e define uma política de segurança de conteúdo (CSP).
+- A correção trata enunciado, gabarito e resposta como dados, valida a resposta estruturada do modelo e bloqueia padrões comuns de prompt injection. Essa defesa reduz ataques conhecidos, mas não torna uma LLM imune a toda instrução maliciosa inédita.
+- A auditoria de dependências pode ser repetida com `pip-audit -r requirements.txt`.
+
+O projeto foi pensado para execução local e demonstração acadêmica. Para uma implantação pública, use HTTPS, proxy reverso com limites distribuídos, armazenamento seguro de sessão e uma revisão de segurança específica do ambiente de hospedagem.
 
 ## OCR e limites de envio
 

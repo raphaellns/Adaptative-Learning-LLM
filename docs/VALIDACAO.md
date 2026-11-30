@@ -22,7 +22,7 @@ Os 30 exemplos são um conjunto pequeno de cenários de referência escritos par
 
 ### Resultado já observado pelo autor
 
-O autor informou uma execução de 30 chamadas com 30/30 acertos (100%) na classificação de corretude e 30/30 acertos (100%) na identificação do tópico. Este registro documenta o resultado já obtido; não foi gerado novamente durante esta revisão. Como os casos são poucos e curados, apresente-o como resultado exploratório do conjunto de referência, não como garantia de desempenho em provas ou populações diferentes. Para tornar a medição plenamente reproduzível, salve o relatório JSON da próxima execução junto com o nome/versão do modelo e as condições da máquina.
+Na execução local mais recente registrada com `qwen3:4b`, os 30 casos foram concluídos: 30/30 acertos (100%) na classificação de corretude e 30/30 acertos (100%) na identificação do tópico. A latência mediana foi 4,06 s e o p95 foi 6,60 s. Como os casos são poucos e curados, apresente-o como resultado exploratório do conjunto de referência, não como garantia de desempenho em provas ou populações diferentes. Para tornar a medição reproduzível, salve o relatório JSON de cada execução junto com o nome/versão do modelo e as condições da máquina.
 
 ## Transcrição e separação de questões
 
